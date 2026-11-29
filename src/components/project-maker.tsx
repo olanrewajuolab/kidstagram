@@ -16,6 +16,7 @@ import {
 import { ageBand } from '@/lib/age';
 import { useAuth } from '@/lib/auth';
 import { advance, missionStatus } from '@/lib/builder';
+import { advanceStory, moods, storyParts, storyStatus, type Mood, type ShowTool, type StoryPart } from '@/lib/story';
 import { findTextProblem, problemMessages } from '@/lib/moderation';
 import type { Project } from '@/lib/types';
 import { GameSettings, LevelEditor, MissionCard, RuleEditor } from './game-builder';
@@ -46,12 +47,18 @@ export function ProjectMaker({ project, canEdit, onSave }: Props) {
   const band = profile?.birth_month ? ageBand(profile.birth_month) : 'middle';
   const game = content.type === 'game' ? content : null;
   const status = game ? missionStatus(band, game) : null;
+  const show = content.type === 'show' ? content : null;
+  const story = show ? storyStatus(band, show) : null;
 
   // Every change ticks off any mission it completes. Finishing a mission saves straight away.
   const apply = (next: ProjectContent) => {
     let finished = false;
     if (next.type === 'game') {
       const progress = advance(band, next);
+      finished = progress.done.length > next.progress.done.length;
+      next = { ...next, progress };
+    } else {
+      const progress = advanceStory(band, next);
       finished = progress.done.length > next.progress.done.length;
       next = { ...next, progress };
     }
@@ -63,7 +70,11 @@ export function ProjectMaker({ project, canEdit, onSave }: Props) {
 
   // Building something new means it needs testing again.
   const change = (next: ProjectContent) =>
-    apply(next.type === 'game' ? { ...next, progress: { ...next.progress, won: false } } : next);
+    apply(next.type === 'game' ? { ...next, progress: { ...next.progress, won: false } } : { ...next, progress: { ...next.progress, watched: false } });
+
+  const onWatched = () => {
+    if (show && canEdit) apply({ ...show, progress: { ...show.progress, watched: true } });
+  };
 
   const onWin = () => {
     if (game && canEdit) apply({ ...game, progress: { ...game.progress, won: true } });
@@ -85,8 +96,16 @@ export function ProjectMaker({ project, canEdit, onSave }: Props) {
   return (
     <View style={{ gap: space.md }}>
       {canEdit && game && status && <MissionCard status={status} state={game} />}
+      {canEdit && show && story && (
+        <MissionCard
+          status={story}
+          state={show}
+          doneTitle="🏆 You're a storyteller!"
+          doneText="You finished every mission. Keep improving your show, and share it with your friends when you're ready."
+        />
+      )}
       <Heading>{content.type === 'game' ? '🎮 Play the game' : '🎬 Watch the show'}</Heading>
-      {content.type === 'game' ? <GamePlayer game={content} onWin={canEdit ? onWin : undefined} /> : <ShowPlayer show={content} />}
+      {content.type === 'game' ? <GamePlayer game={content} onWin={canEdit ? onWin : undefined} /> : <ShowPlayer show={content} onEnd={canEdit ? onWatched : undefined} />}
 
       {canEdit && (
         <>
@@ -102,7 +121,7 @@ export function ProjectMaker({ project, canEdit, onSave }: Props) {
               </Card>
             </>
           ) : content.type === 'show' ? (
-            <ShowEditor show={content} onChange={change} />
+            <ShowEditor show={content} tools={story?.tools ?? new Set()} onChange={change} />
           ) : null}
           <ErrorText message={error} />
           <Button label={dirty ? '💾 Save my changes' : saved ? '✅ Saved!' : '💾 Saved'} onPress={() => save()} disabled={!dirty} />
@@ -112,7 +131,7 @@ export function ProjectMaker({ project, canEdit, onSave }: Props) {
   );
 }
 
-function ShowEditor({ show, onChange }: { show: ShowContent; onChange: (s: ShowContent) => void }) {
+function ShowEditor({ show, tools, onChange }: { show: ShowContent; tools: Set<ShowTool>; onChange: (s: ShowContent) => void }) {
   const setScene = (i: number, scene: ShowScene) => onChange({ ...show, scenes: show.scenes.map((s, j) => (j === i ? scene : s)) });
   const removeScene = (i: number) => onChange({ ...show, scenes: show.scenes.filter((_, j) => j !== i) });
   const moveScene = (i: number, d: -1 | 1) => {
@@ -133,12 +152,40 @@ function ShowEditor({ show, onChange }: { show: ShowContent; onChange: (s: ShowC
               {show.scenes.length > 1 && <Chip label="🗑️ Remove" onPress={() => removeScene(i)} />}
             </Row>
           </Row>
+          {tools.has('parts') && (
+            <>
+              <Text style={styles.label}>Which part of the story is this?</Text>
+              <Row>
+                {(Object.keys(storyParts) as StoryPart[])
+                  .filter((p) => p !== 'twist' || tools.has('twist'))
+                  .map((p) => (
+                    <Chip
+                      key={p}
+                      label={storyParts[p]}
+                      selected={scene.part === p}
+                      onPress={() => setScene(i, { ...scene, part: scene.part === p ? undefined : p })}
+                    />
+                  ))}
+              </Row>
+            </>
+          )}
           <Text style={styles.label}>Background</Text>
           <Row>
             {(Object.keys(showBackgrounds) as ShowBackground[]).map((b) => (
               <Chip key={b} label={showBackgrounds[b].label} selected={scene.background === b} onPress={() => setScene(i, { ...scene, background: b })} />
             ))}
           </Row>
+          {tools.has('narration') && (
+            <TextInput
+              value={scene.narration ?? ''}
+              onChangeText={(v) => setScene(i, { ...scene, narration: v })}
+              placeholder="📖 Narrator: Once upon a time…"
+              placeholderTextColor="#9AA0B8"
+              maxLength={120}
+              style={styles.input}
+              accessibilityLabel={`Narrator in scene ${i + 1}`}
+            />
+          )}
           {scene.characters.map((ch, c) => {
             const setChar = (next: typeof ch) =>
               setScene(i, { ...scene, characters: scene.characters.map((x, k) => (k === c ? next : x)) });
@@ -171,6 +218,20 @@ function ShowEditor({ show, onChange }: { show: ShowContent; onChange: (s: ShowC
                   style={styles.input}
                   accessibilityLabel={`What character ${c + 1} says in scene ${i + 1}`}
                 />
+                {tools.has('moods') && (
+                  <Row>
+                    {(Object.keys(moods) as Mood[]).map((m) => (
+                      <Pressable
+                        key={m}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Feeling ${m} for character ${c + 1} in scene ${i + 1}`}
+                        onPress={() => setChar({ ...ch, mood: ch.mood === m ? undefined : m })}
+                        style={[styles.emojiSmall, ch.mood === m && styles.emojiOn]}>
+                        <Text style={{ fontSize: 20 }}>{moods[m]}</Text>
+                      </Pressable>
+                    ))}
+                  </Row>
+                )}
                 <Row>
                   {quickLines.map((l) => (
                     <Pressable key={l} onPress={() => setChar({ ...ch, line: l })} style={styles.quick} accessibilityRole="button">

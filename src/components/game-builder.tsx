@@ -4,9 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   COLS,
   ROWS,
-  missionDone,
   setTile,
-  type BuildState,
   type GameRule,
   type RuleAction,
   type RuleEvent,
@@ -19,13 +17,25 @@ import { colors, radius, space } from './theme';
 
 type Status = ReturnType<typeof missionStatus>;
 
-/** The mission the kid is working on, with a tick for each step. */
-export function MissionCard({ status, state }: { status: Status; state: BuildState }) {
-  if (status.allDone) {
+type MissionLike<S> = { title: string; tip?: string; steps: { text: string; done: (s: S) => boolean }[] };
+
+/** The mission the kid is working on, with a tick for each step. Used by both games and shows. */
+export function MissionCard<S>({
+  status,
+  state,
+  doneTitle = "🏆 You're a game designer!",
+  doneText = "You finished every mission. Keep changing your game, and share it with your friends when you're ready.",
+}: {
+  status: { list: unknown[]; current: number; allDone: boolean; mission: MissionLike<S> | null };
+  state: S;
+  doneTitle?: string;
+  doneText?: string;
+}) {
+  if (status.allDone || !status.mission) {
     return (
       <Card style={{ backgroundColor: colors.softPurple }}>
-        <Text style={styles.missionTitle}>🏆 You're a game designer!</Text>
-        <Body>You finished every mission. Keep changing your game, and share it with your friends when you're ready.</Body>
+        <Text style={styles.missionTitle}>{doneTitle}</Text>
+        <Body>{doneText}</Body>
       </Card>
     );
   }
@@ -45,7 +55,7 @@ export function MissionCard({ status, state }: { status: Status; state: BuildSta
         );
       })}
       {m.tip ? <Body muted>💡 {m.tip}</Body> : null}
-      {missionDone(m, state) ? <Body>Mission complete!</Body> : null}
+      {m.steps.every((st) => st.done(state)) ? <Body>Mission complete!</Body> : null}
     </Card>
   );
 }
