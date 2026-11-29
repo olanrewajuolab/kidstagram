@@ -18,8 +18,8 @@ test('readContent repairs empty or mismatched content', () => {
 });
 
 test('contentText collects every speech line', () => {
-  const text = contentText({ type: 'show', scenes: [{ id: '1', background: 'meadow', characters: [{ emoji: '🐱', line: 'Hi' }, { emoji: '🐶', line: 'Bye' }] }] });
-  assert.equal(text, 'Hi Bye');
+  const text = contentText({ type: 'show', progress: { watched: false, done: [] }, scenes: [{ id: '1', background: 'meadow', characters: [{ emoji: '🐱', line: 'Hi' }, { emoji: '🐶', line: 'Bye' }] }] });
+  assert.equal(text.trim(), 'Hi Bye');
 });
 
 test('game builder: missions tick off in order and unlock tools', async () => {
@@ -56,4 +56,33 @@ test('readContent cleans up bad levels and rules', () => {
   assert.equal(g.level.length, 8);
   assert.deepEqual(g.rules, [{ when: 'fall', then: 'lose' }]);
   assert.equal(g.lives, 5);
+});
+
+test('show missions: story parts in order, feelings, and watching', async () => {
+  const { advanceStory, storyStatus } = await import('../story.ts');
+  let s = defaultContent('show');
+  assert.ok(s.type === 'show');
+  if (s.type !== 'show') return;
+  assert.equal(storyStatus('little', s).mission?.id, 'cast');
+  assert.ok(!storyStatus('little', s).tools.has('parts'));
+  s = { ...s, scenes: [{ ...s.scenes[0], characters: [{ emoji: '🐱', line: 'Hi' }, { emoji: '🐶', line: 'Hello' }] }] };
+  s = { ...s, progress: advanceStory('little', s) };
+  assert.equal(storyStatus('little', s).mission?.id, 'watch1');
+  s = { ...s, progress: advanceStory('little', { ...s, progress: { ...s.progress, watched: true } }) };
+  assert.equal(storyStatus('little', s).mission?.id, 'story');
+  assert.ok(storyStatus('little', s).tools.has('parts'));
+  // Solution must come after the problem, and the ending must be last.
+  const sc = (part: 'start' | 'problem' | 'fix' | 'end', background: 'meadow' | 'night' = 'meadow') => ({ id: part, background, part, characters: [{ emoji: '🐱', line: 'x' }] });
+  s = { ...s, scenes: [sc('start'), sc('fix'), sc('problem'), sc('end')] };
+  s = { ...s, progress: advanceStory('little', s) };
+  assert.equal(storyStatus('little', s).mission?.id, 'fix', 'solution before problem does not count');
+  s = { ...s, scenes: [sc('start'), sc('problem', 'night'), sc('fix'), sc('end')] };
+  s = { ...s, progress: advanceStory('little', s) };
+  assert.equal(storyStatus('little', s).mission?.id, 'feelings');
+  assert.ok(storyStatus('little', s).tools.has('moods'));
+});
+
+test('contentText includes the narrator, so it is safety-checked', () => {
+  const text = contentText({ type: 'show', progress: { watched: false, done: [] }, scenes: [{ id: '1', background: 'meadow', narration: 'Once upon a time', characters: [] }] });
+  assert.match(text, /Once upon a time/);
 });

@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showBackgrounds, type ShowContent } from '@/lib/content';
+import { moods } from '@/lib/story';
 import { colors, radius } from './theme';
 
 // Plays a show scene by scene. Each character says their line in turn. Tap to go on.
-export function ShowPlayer({ show }: { show: ShowContent }) {
+export function ShowPlayer({ show, onEnd }: { show: ShowContent; onEnd?: () => void }) {
   const [scene, setScene] = useState(0);
   const [speaker, setSpeaker] = useState(0);
   const [ended, setEnded] = useState(false);
   const bounce = useRef(new Animated.Value(0)).current;
 
+  // Start again when the show changes (but not when a mission is ticked off).
+  const shape = JSON.stringify(show.scenes);
   useEffect(() => {
     setScene(0);
     setSpeaker(0);
     setEnded(false);
-  }, [show]);
+  }, [shape]);
 
   useEffect(() => {
     bounce.setValue(0);
@@ -44,6 +47,7 @@ export function ShowPlayer({ show }: { show: ShowContent }) {
       return;
     }
     setEnded(true);
+    onEnd?.();
   };
 
   return (
@@ -52,6 +56,12 @@ export function ShowPlayer({ show }: { show: ShowContent }) {
       <Text style={[styles.sceneLabel, { color: dark ? '#fff' : colors.text }]}>
         Scene {scene + 1} of {show.scenes.length}
       </Text>
+
+      {!ended && current.narration ? (
+        <View style={styles.narration}>
+          <Text style={styles.narrationText}>📖 {current.narration}</Text>
+        </View>
+      ) : null}
 
       {!ended && line ? (
         <View style={styles.bubble}>
@@ -64,9 +74,12 @@ export function ShowPlayer({ show }: { show: ShowContent }) {
           const talking = i === speaker && !ended;
           const lift = talking ? bounce.interpolate({ inputRange: [0, 1], outputRange: [0, -18] }) : 0;
           return (
-            <Animated.Text key={i} style={[styles.character, { opacity: talking || ended ? 1 : 0.75, transform: [{ translateY: lift }, { scale: talking ? 1.15 : 1 }] }]}>
-              {c.emoji}
-            </Animated.Text>
+            <View key={i} style={{ alignItems: 'center' }}>
+              {c.mood ? <Text style={styles.mood}>{moods[c.mood]}</Text> : null}
+              <Animated.Text style={[styles.character, { opacity: talking || ended ? 1 : 0.75, transform: [{ translateY: lift }, { scale: talking ? 1.15 : 1 }] }]}>
+                {c.emoji}
+              </Animated.Text>
+            </View>
           );
         })}
       </View>
@@ -90,6 +103,9 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 19, fontWeight: '700', color: colors.text, textAlign: 'center' },
   cast: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end', marginBottom: 18 },
   character: { fontSize: 64 },
+  narration: { position: 'absolute', top: 34, left: 12, right: 12, backgroundColor: 'rgba(255,248,220,0.95)', borderRadius: 10, padding: 8, borderWidth: 2, borderColor: '#C9A227' },
+  narrationText: { fontSize: 15, fontStyle: 'italic', fontWeight: '600', color: colors.text, textAlign: 'center' },
+  mood: { fontSize: 24, marginBottom: -6 },
   hint: { position: 'absolute', bottom: 8, right: 14, fontSize: 12, fontWeight: '700' },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)', gap: 6 },
   big: { fontSize: 32, fontWeight: '900', color: '#fff' },

@@ -21,6 +21,7 @@ import {
 import { ageBand, bandRules } from '@/lib/age';
 import { useAuth } from '@/lib/auth';
 import { missionStatus } from '@/lib/builder';
+import { storyStatus } from '@/lib/story';
 import { readContent } from '@/lib/content';
 import { findTextProblem, friendlyError, problemMessages } from '@/lib/moderation';
 import { avatars, commentPresets } from '@/lib/presets';
@@ -79,10 +80,10 @@ export default function ProjectScreen() {
   if (!project) return <Screen><ErrorText message={error} /></Screen>;
 
   const isOwner = project.owner_id === me;
-  // Games can be shared once the kid has finished (and played) all their missions.
+  // Games and shows can be shared once the kid has finished (and played or watched) all their missions.
   const built = readContent(project.kind, project.content);
-  const gameReady =
-    built.type !== 'game' || missionStatus(profile?.birth_month ? ageBand(profile.birth_month) : 'middle', built).allDone;
+  const myBand = profile?.birth_month ? ageBand(profile.birth_month) : 'middle';
+  const gameReady = built.type === 'game' ? missionStatus(myBand, built).allDone : storyStatus(myBand, built).allDone;
   const canEdit = isOwner || helpers.some((h) => h.id === me);
   const invitable = friends.filter((f) => !helpers.some((h) => h.id === f.id));
 
@@ -113,7 +114,7 @@ export default function ProjectScreen() {
             label={project.visibility === 'friends' ? '👫 Friends can see' : '🔒 Just me'}
             onPress={() =>
               project.visibility === 'private' && !gameReady
-                ? setError('Finish all your game missions first. Then you can share your game with friends!')
+                ? setError(`Finish all your ${project.kind} missions first. Then you can share your ${project.kind} with friends!`)
                 : guard(() => updateProject(id, { visibility: project.visibility === 'friends' ? 'private' : 'friends' }))
             }
           />

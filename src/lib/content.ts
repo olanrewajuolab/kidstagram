@@ -1,5 +1,6 @@
 // What a kid builds inside a project. Stored in projects.content (jsonb).
 import { cleanLevel, emptyLevel, type BuilderProgress, type GameRule, type RuleAction, type RuleEvent } from './builder.ts';
+import { moods, storyParts, type Mood, type StoryPart } from './story.ts';
 
 export type GameTheme = 'space' | 'jungle' | 'ocean' | 'city' | 'candy';
 
@@ -24,9 +25,9 @@ export type GameContent = {
 
 export type ShowBackground = 'meadow' | 'night' | 'castle' | 'beach' | 'space' | 'stage';
 
-export type ShowCharacter = { emoji: string; line: string };
-export type ShowScene = { id: string; background: ShowBackground; characters: ShowCharacter[] };
-export type ShowContent = { type: 'show'; scenes: ShowScene[] };
+export type ShowCharacter = { emoji: string; line: string; mood?: Mood };
+export type ShowScene = { id: string; background: ShowBackground; characters: ShowCharacter[]; part?: StoryPart; narration?: string };
+export type ShowContent = { type: 'show'; scenes: ShowScene[]; progress: { watched: boolean; done: string[] } };
 
 export type ProjectContent = GameContent | ShowContent;
 
@@ -67,7 +68,7 @@ export function defaultContent(kind: 'game' | 'show'): ProjectContent {
       level: emptyLevel(), rules: [], timer: 0, lives: 1, scoreGoal: 5, enemySpeed: 2, progress: { won: false, done: [] },
     };
   }
-  return { type: 'show', scenes: [newScene()] };
+  return { type: 'show', scenes: [newScene()], progress: { watched: false, done: [] } };
 }
 
 /** Fills in anything missing, so older or empty projects still open in the maker. */
@@ -75,8 +76,21 @@ export function readContent(kind: 'game' | 'show', raw: unknown): ProjectContent
   const base = defaultContent(kind);
   if (!raw || typeof raw !== 'object' || (raw as { type?: string }).type !== kind) return base;
   if (kind === 'show') {
-    const scenes = (raw as ShowContent).scenes;
-    return { type: 'show', scenes: Array.isArray(scenes) && scenes.length ? scenes : (base as ShowContent).scenes };
+    const r = raw as Partial<ShowContent>;
+    const scenes = Array.isArray(r.scenes) && r.scenes.length ? r.scenes.slice(0, 12) : (base as ShowContent).scenes;
+    return {
+      type: 'show',
+      scenes: scenes.map((sc) => ({
+        ...sc,
+        part: sc.part && sc.part in storyParts ? sc.part : undefined,
+        narration: typeof sc.narration === 'string' ? sc.narration.slice(0, 120) : undefined,
+        characters: (Array.isArray(sc.characters) ? sc.characters : []).map((c) => ({ ...c, mood: c.mood && c.mood in moods ? c.mood : undefined })),
+      })),
+      progress: {
+        watched: Boolean(r.progress?.watched),
+        done: Array.isArray(r.progress?.done) ? r.progress.done.filter((d) => typeof d === 'string') : [],
+      },
+    };
   }
   // Older games (from before the Game Builder) keep their hero, theme and pictures and get a fresh level.
   const g = { ...(base as GameContent), ...(raw as GameContent) };
@@ -105,5 +119,5 @@ function clampInt(v: unknown, min: number, max: number): number {
 /** All the words inside the content, for the safety check before saving. */
 export function contentText(c: ProjectContent): string {
   if (c.type === 'game') return c.winMessage;
-  return c.scenes.flatMap((s) => s.characters.map((ch) => ch.line)).join(' ');
+  return c.scenes.flatMap((s) => [s.narration ?? '', ...s.characters.map((ch) => ch.line)]).join(' ');
 }

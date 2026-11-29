@@ -11,7 +11,6 @@ export default function NewProject() {
   const [kind, setKind] = useState<'game' | 'show'>('game');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState<'private' | 'friends'>('private');
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -20,7 +19,7 @@ export default function NewProject() {
     const problem = findTextProblem(`${title} ${description}`);
     if (problem) return setError(problemMessages[problem]);
     try {
-      const p = await createProject({ owner_id: profile!.id, kind, title: title.trim(), description: description.trim(), visibility: kind === 'game' ? 'private' : visibility });
+      const p = await createProject({ owner_id: profile!.id, kind, title: title.trim(), description: description.trim(), visibility: 'private' });
       router.replace(`/kid/project/${p.id}`);
     } catch (e) {
       setError(friendlyError((e as Error).message));
@@ -37,14 +36,7 @@ export default function NewProject() {
       <Field label="Name" value={title} onChangeText={setTitle} maxLength={60} placeholder={kind === 'game' ? 'Space Jumper' : 'The Dragon Who Sneezed'} />
       <Field label="What's it about?" value={description} onChangeText={setDescription} multiline maxLength={1000} />
       <Heading>Who can see it?</Heading>
-      {kind === 'game' ? (
-        <Body muted>🔒 Just you for now. Finish your game missions, then you can share it with friends.</Body>
-      ) : (
-        <Row>
-          <Chip label="🔒 Just me" selected={visibility === 'private'} onPress={() => setVisibility('private')} />
-          <Chip label="👫 My friends" selected={visibility === 'friends'} onPress={() => setVisibility('friends')} />
-        </Row>
-      )}
+      <Body muted>🔒 Just you for now. Finish your {kind} missions, then you can share it with friends.</Body>
       <Body muted>Remember: no real names, addresses, schools or phone numbers.</Body>
       <ErrorText message={error} />
       <Button label="Create project" onPress={submit} />
